@@ -1,0 +1,46 @@
+:root {
+  --color-black: #000000;
+  --color-white: #ffffff;
+  --color-gray-light: #a3a3a3;
+  --color-gray-dark: #333333;
+  
+  --font-display: 'VT323', monospace;
+  --font-body: 'IBM Plex Mono', monospace;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  background-color: var(--color-black);
+  color: var(--color-white);
+  font-family: var(--font-body);
+  overflow-x: hidden;
+  /* Prevents scrollbar from breaking the aesthetic */
+}
+
+/* Custom Selection */
+::selection {
+  background-color: var(--color-white);
+  color: var(--color-black);
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+}
+
+a {
+  color: var(--color-white);
+  text-decoration: none;
+  transition: opacity 0.3s ease;
+}
+
+a:hover {
+  opacity: 0.7;
+}
