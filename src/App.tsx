@@ -1,12 +1,65 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+} from 'react';
+import emailjs from '@emailjs/browser';
 import './App.css';
+import DitherScatter from './components/DitherScatter';
+import ImagePreview from './components/ImagePreview';
 import asciiStatue from './assets/ascii-statue.png';
 import asciiPortrait from './assets/ascii-portrait.png';
-import asciiProfileForeground from './assets/ascii-profile-foreground.png';
 import asciiArtSecond from './assets/ascii-art.png';
+import contactArtwork from './assets/ascii4.png';
 import profilePhoto from './assets/ascii-profile.png';
+import tourPldtImage from './assets/1000035015.jpeg';
+import tourLunchImage from './assets/1000035017.jpeg';
+import tourJairosoftImage from './assets/1000035018.jpeg';
+import tourVitroImage from './assets/1000035019.jpeg';
 
 const contactEmail = 'diether.capadugan@hcdc.edu.ph';
+const emailJsServiceId = import.meta.env.VITE_EMAILJS_SERVICE_ID;
+const emailJsTemplateId = import.meta.env.VITE_EMAILJS_TEMPLATE_ID;
+const emailJsPublicKey = import.meta.env.VITE_EMAILJS_PUBLIC_KEY;
+
+function getCardPosition(
+  index: number,
+  activeIndex: number,
+): CardPosition {
+  if (index === activeIndex) {
+    return 'center';
+  }
+
+  if (index === 1) {
+    return activeIndex === 0 ? 'left' : 'right';
+  }
+
+  return index === 0 ? 'left' : 'right';
+}
+
+type CardPosition = 'left' | 'center' | 'right';
+
+type CardStyle = CSSProperties & {
+  '--card-x': string;
+};
+
+function getCardStyle(index: number, activeIndex: number): CardStyle {
+  const position = getCardPosition(index, activeIndex);
+  const targetCenter = { left: 0.92, center: 1.5, right: 2.08 }[position];
+
+  return {
+    '--card-x': `${(targetCenter - index - 0.5) * 100}%`,
+  };
+}
+
+const headRegions = {
+  portrait: { x: 0.28, y: 0.12, width: 0.55, height: 0.33 },
+  profile: { x: 0.35, y: 0.13, width: 0.29, height: 0.3 },
+  projects: { x: 0.3, y: 0.04, width: 0.25, height: 0.3 },
+  statue: { x: 0.18, y: 0.08, width: 0.54, height: 0.31 },
+};
 
 const techStack = [
   { name: 'HTML5', mark: '5', icon: 'html5' },
@@ -46,7 +99,23 @@ const projects = [
   },
 ];
 
-const credentials = [
+type CredentialCard = {
+  id: string;
+  type: string;
+  title: string;
+  imageSrc: string;
+  imageAlt: string;
+};
+
+type TourCard = {
+  id: string;
+  type: 'TOUR';
+  title: string;
+  imageSrc: string;
+  imageAlt: string;
+};
+
+const credentials: CredentialCard[] = [
   {
     id: 'certificate-1',
     type: 'CERTIFICATE',
@@ -70,6 +139,37 @@ const credentials = [
   },
 ];
 
+const tourCards: TourCard[] = [
+  {
+    id: 'tour-1',
+    type: 'TOUR',
+    title: 'PLDT Innolab Visit',
+    imageSrc: tourPldtImage,
+    imageAlt: 'Students visiting PLDT Innolab',
+  },
+  {
+    id: 'tour-2',
+    type: 'TOUR',
+    title: 'Educational Tour Lunch',
+    imageSrc: tourLunchImage,
+    imageAlt: 'Students having lunch during their educational tour',
+  },
+  {
+    id: 'tour-3',
+    type: 'TOUR',
+    title: 'Jairosoft JIT Visit',
+    imageSrc: tourJairosoftImage,
+    imageAlt: 'Students visiting the Jairosoft JIT building',
+  },
+  {
+    id: 'tour-4',
+    type: 'TOUR',
+    title: 'VITRO Davao Visit',
+    imageSrc: tourVitroImage,
+    imageAlt: 'Students visiting VITRO Davao',
+  },
+];
+
 function MailIcon() {
   return (
     <svg
@@ -90,10 +190,34 @@ function MailIcon() {
 function App() {
   const [isLoaded, setIsLoaded] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [credentialPage, setCredentialPage] = useState<0 | 1>(0);
+  const [credentialSliding, setCredentialSliding] = useState(false);
+  const [activeProjectCard, setActiveProjectCard] = useState(1);
+  const [activeCredentialCard, setActiveCredentialCard] = useState(1);
+  const [activeTourCard, setActiveTourCard] = useState<number | null>(null);
+  const credentialTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [contactStatus, setContactStatus] = useState<{
     kind: 'success' | 'error';
     message: string;
   } | null>(null);
+  const visibleCredentials: CredentialCard[] =
+    credentialPage === 0 ? credentials : tourCards;
+  const displayedCredentials =
+    credentialPage === 0
+      ? visibleCredentials.map((credential, index) => ({
+          credential,
+          index,
+          position: getCardPosition(index, activeCredentialCard),
+          style: getCardStyle(index, activeCredentialCard),
+          isActive: activeCredentialCard === index,
+        }))
+      : tourCards.map((credential, index) => ({
+          credential,
+          index,
+          position: 'center' as const,
+          style: getCardStyle(1, 1),
+          isActive: activeTourCard === index,
+        }));
 
   const handleContactSubmit = async (
     event: FormEvent<HTMLFormElement>,
@@ -103,64 +227,96 @@ function App() {
     const formData = new FormData(form);
 
     setContactStatus(null);
+
+    if (!emailJsServiceId || !emailJsTemplateId || !emailJsPublicKey) {
+      setContactStatus({
+        kind: 'error',
+        message:
+          'EmailJS is not configured. Add its service ID, template ID, and public key to .env, then restart the app.',
+      });
+      return;
+    }
+
+    const name = formData.get('name');
+    const email = formData.get('email');
+    const message = formData.get('message');
+
+    if (
+      typeof name !== 'string' ||
+      typeof email !== 'string' ||
+      typeof message !== 'string' ||
+      name.trim() === '' ||
+      email.trim() === '' ||
+      message.trim() === '' ||
+      name.length > 120 ||
+      email.length > 254 ||
+      message.length > 5000
+    ) {
+      setContactStatus({
+        kind: 'error',
+        message: 'Please provide a valid name, email, and message.',
+      });
+      return;
+    }
+
     setIsSending(true);
 
     try {
-      const response = await fetch('/api/send-message.php', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: formData.get('name'),
-          email: formData.get('email'),
-          message: formData.get('message'),
-        }),
-      });
-
-      const responseText = await response.text();
-      let responseBody: unknown;
-      try {
-        responseBody = JSON.parse(responseText);
-      } catch {
-        throw new Error(
-          response.ok
-            ? 'The email server returned an invalid response.'
-            : `The email server returned HTTP ${response.status}. Check that the PHP API is running.`,
-        );
-      }
-
-      const responseMessage =
-        typeof responseBody === 'object' &&
-        responseBody !== null &&
-        'message' in responseBody &&
-        typeof responseBody.message === 'string'
-          ? responseBody.message
-          : undefined;
-
-      if (!response.ok) {
-        throw new Error(
-          responseMessage ?? 'The message could not be sent. Please try again.',
-        );
-      }
+      await emailjs.send(
+        emailJsServiceId,
+        emailJsTemplateId,
+        {
+          name: name.trim(),
+          email: email.trim(),
+          from_name: name.trim(),
+          from_email: email.trim(),
+          reply_to: email.trim(),
+          message: message.trim(),
+        },
+        { publicKey: emailJsPublicKey },
+      );
 
       form.reset();
       setContactStatus({
         kind: 'success',
-        message: responseMessage ?? 'Your message was sent successfully.',
+        message: 'Your message was sent successfully.',
       });
     } catch (error) {
+      const errorMessage =
+        error instanceof TypeError
+          ? 'Unable to reach EmailJS. Please check your connection and try again.'
+          : error instanceof Error
+            ? error.message
+            : typeof error === 'object' &&
+                error !== null &&
+                'text' in error &&
+                typeof error.text === 'string'
+              ? error.text
+              : 'The message could not be sent. Please try again.';
       setContactStatus({
         kind: 'error',
-        message:
-          error instanceof TypeError
-            ? 'Unable to reach the email service. Please try again later.'
-            : error instanceof Error
-              ? error.message
-              : 'The message could not be sent. Please try again.',
+        message: errorMessage,
       });
     } finally {
       setIsSending(false);
     }
   };
+
+  const handleCredentialNext = () => {
+    if (credentialSliding) return;
+    setCredentialSliding(true);
+    credentialTimerRef.current = setTimeout(() => {
+      setActiveCredentialCard(1);
+      setCredentialPage((prev) => (prev === 0 ? 1 : 0));
+      setCredentialSliding(false);
+    }, 480);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (credentialTimerRef.current) clearTimeout(credentialTimerRef.current);
+    };
+  }, []);
 
   // Simple loading state for smooth transitions
   useEffect(() => {
@@ -261,16 +417,16 @@ function App() {
 
         <main>
           <section id="about" className="portfolio-section profile-section">
-            <img
+            <DitherScatter
               src={asciiPortrait}
               alt=""
-              aria-hidden="true"
+              headRegion={headRegions.portrait}
               className="section-background-image profile-background-image scroll-reveal reveal-from-top"
             />
-            <img
-              src={asciiProfileForeground}
+            <DitherScatter
+              src={asciiPortrait}
               alt=""
-              aria-hidden="true"
+              headRegion={headRegions.portrait}
               className="profile-foreground-image scroll-reveal reveal-from-right"
             />
             <div className="profile-copy scroll-reveal reveal-from-top">
@@ -281,53 +437,72 @@ function App() {
                   <p className="profile-role">3RD YEAR · BSIT</p>
                   <p className="profile-school">Holy of Davao College</p>
                 </div>
-                <figure className="profile-photo-frame">
-                  <img
+                <figure
+                  className="profile-photo-frame"
+                  data-dither-scatter-group
+                >
+                  <DitherScatter
                     src={profilePhoto}
                     alt="Portrait of Diether O. Capadugan"
+                    headRegion={headRegions.profile}
+                    className="profile-photo-canvas"
                   />
                 </figure>
               </div>
               <p className="profile-description">
-                Building digital experiences through code and design.
-                Currently exploring the intersection of retro-tech and the
-                modern web.
+                I&apos;m a third-year IT student at Holy Cross of Davao College
+                developing full-stack software built for speed and reliability.
+                Focused on solving real-world problems through code while
+                seeking an internship to ship production software with a team.
               </p>
             </div>
           </section>
 
           <section id="work" className="portfolio-section projects-section">
-            <img
+            <DitherScatter
               src={asciiArtSecond}
               alt=""
-              aria-hidden="true"
+              headRegion={headRegions.projects}
               className="section-background-image projects-background-image scroll-reveal reveal-from-left"
             />
             <div className="projects-content scroll-reveal reveal-from-left">
               <div className="section-heading">
                 <p className="section-kicker">02 / PROJECTS</p>
                 <h2 className="section-title">Selected projects</h2>
-                <p className="section-description">
-                  A few things I have built, designed, or explored.
-                </p>
               </div>
               <div className="projects-layout">
                 <figure className="projects-artwork">
-                  <img
+                  <DitherScatter
                     src={asciiArtSecond}
                     alt="High-contrast ASCII figure"
+                    headRegion={headRegions.projects}
                     className="section-image"
                   />
                 </figure>
                 <div className="project-showcase">
                   <div className="project-grid">
-                    {projects.map((project) => (
+                    {projects.map((project, index) => (
                       <article
-                        className="project-card"
+                        className={`project-card card-${getCardPosition(
+                          index,
+                          activeProjectCard,
+                        )}`}
+                        style={getCardStyle(index, activeProjectCard)}
                         key={project.number}
+                        role="button"
+                        tabIndex={0}
+                        aria-pressed={activeProjectCard === index}
+                        aria-label={`Center ${project.title} card`}
+                        onClick={() => setActiveProjectCard(index)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            setActiveProjectCard(index);
+                          }
+                        }}
                       >
                         <div className="project-preview">
-                          <img
+                          <ImagePreview
                             src={project.imageSrc}
                             alt={project.imageAlt}
                             loading="lazy"
@@ -429,37 +604,104 @@ function App() {
             id="experience"
             className="portfolio-section credentials-section"
           >
-            <img
+            <DitherScatter
               src={asciiStatue}
               alt=""
-              aria-hidden="true"
+              headRegion={headRegions.statue}
               className="section-background-image credentials-background-image scroll-reveal reveal-from-right"
             />
-            <img
+            <DitherScatter
               src={asciiStatue}
               alt=""
-              aria-hidden="true"
+              headRegion={headRegions.statue}
               className="credentials-foreground-image scroll-reveal reveal-from-left"
             />
             <div className="section-copy credentials-copy scroll-reveal reveal-from-right">
               <p className="section-kicker">03 / CERTIFICATES + ACTIVITIES</p>
               <h2 className="section-title">Learning beyond the classroom</h2>
-              <p className="section-description">
-                Add certificate and activity images to these slots when they
-                are ready.
-              </p>
-              <div className="credentials-grid">
-                {credentials.map((credential) => (
-                  <article className="credential-card" key={credential.id}>
-                  <img
-                    src={credential.imageSrc}
-                    alt={credential.imageAlt}
-                    loading="lazy"
-                  />
-                    <p className="credential-type">{credential.type}</p>
-                    <h3>{credential.title}</h3>
-                  </article>
-                ))}
+              <div className="credentials-carousel">
+                <div className="credentials-carousel-header">
+                  <span className="credentials-page-label">
+                    {credentialPage === 0 ? 'CERTIFICATES' : 'TOUR'}
+                  </span>
+                  <button
+                    className="credentials-next-btn"
+                    onClick={handleCredentialNext}
+                    disabled={credentialSliding}
+                    aria-label={
+                      credentialPage === 0
+                        ? 'Next: view tour cards'
+                        : 'Next: view certificates'
+                    }
+                  >
+                    NEXT
+                    <svg
+                      viewBox="0 0 20 20"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M4 10h12M11 5l5 5-5 5" />
+                    </svg>
+                  </button>
+                </div>
+
+                <div
+                  className={`credentials-viewport ${credentialSliding ? 'is-sliding-out' : ''}`}
+                  aria-live="polite"
+                >
+                  <div
+                    className={`credentials-grid ${credentialPage === 1 ? 'is-tour' : ''}`}
+                  >
+                    {displayedCredentials.map(
+                      ({ credential, index, position, style, isActive }) => (
+                        <article
+                          className={`credential-card ${
+                            credential.type === 'TOUR' ? 'is-tour ' : ''
+                          }card-${position}`}
+                          style={style}
+                          key={credential.id}
+                          role="button"
+                          tabIndex={0}
+                          aria-pressed={isActive}
+                          aria-label={
+                            credential.type === 'TOUR'
+                              ? `Select ${credential.title}`
+                              : `Center ${credential.title} card`
+                          }
+                          onClick={() => {
+                            if (credential.type === 'TOUR') {
+                              setActiveTourCard(index);
+                            } else {
+                              setActiveCredentialCard(index);
+                            }
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault();
+                              if (credential.type === 'TOUR') {
+                                setActiveTourCard(index);
+                              } else {
+                                setActiveCredentialCard(index);
+                              }
+                            }
+                          }}
+                        >
+                          <ImagePreview
+                            src={credential.imageSrc}
+                            alt={credential.imageAlt}
+                            loading="lazy"
+                          />
+                          <p className="credential-type">{credential.type}</p>
+                          <h3>{credential.title}</h3>
+                        </article>
+                      ),
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
           </section>
@@ -468,6 +710,24 @@ function App() {
             id="contact"
             className="portfolio-section contact-section"
           >
+            <DitherScatter
+              src={contactArtwork}
+              alt=""
+              gap={4}
+              radius={180}
+              forceMultiplier={90}
+              headRegion={headRegions.statue}
+              className="section-background-image contact-background-image scroll-reveal reveal-from-left"
+            />
+            <DitherScatter
+              src={contactArtwork}
+              alt=""
+              gap={4}
+              radius={180}
+              forceMultiplier={90}
+              headRegion={headRegions.statue}
+              className="contact-foreground-image scroll-reveal reveal-from-right"
+            />
             <div className="contact-content scroll-reveal reveal-from-right">
               <div className="section-heading contact-heading">
                 <p className="section-kicker">04 / CONTACT</p>
@@ -500,6 +760,7 @@ function App() {
                       name="name"
                       autoComplete="name"
                       placeholder="Your name"
+                      maxLength={120}
                       disabled={isSending}
                       required
                     />
@@ -511,6 +772,7 @@ function App() {
                       name="email"
                       autoComplete="email"
                       placeholder="you@example.com"
+                      maxLength={254}
                       disabled={isSending}
                       required
                     />
@@ -521,6 +783,7 @@ function App() {
                       name="message"
                       placeholder="How can I help?"
                       rows={5}
+                      maxLength={5000}
                       disabled={isSending}
                       required
                     />

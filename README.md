@@ -2,23 +2,23 @@
 
 ## Contact form email
 
-The contact form sends mail through Gmail SMTP using PHPMailer. The SMTP
-credentials stay in the server-side `.env` file and are never sent to the
-browser. Gmail is free to use for this, but Google enforces daily sending
-limits; this is not unlimited email.
+The contact form sends through the EmailJS browser SDK. Configure an EmailJS
+template to use `{{name}}`, `{{email}}`, and `{{message}}`. The form also sends
+`from_name`, `from_email`, and `reply_to` for templates using those field names;
+set the template's Reply-To field to `{{reply_to}}` so you can reply directly to
+the person who contacted you. Then set the following values in `.env`:
 
-1. Install PHP 8.1+ with the OpenSSL extension and Composer.
-2. From the project root, run `composer install`.
-3. Copy `.env.example` to `.env` (`Copy-Item .env.example .env` in PowerShell).
-   Set `MAIL_TO` to the inbox that should receive messages, `SMTP_USERNAME` to
-   the Gmail account that sends them, and `SMTP_PASSWORD` to that account's
-   Google App Password (not its regular password). Remove spaces from the app
-   password. Never commit or share `.env`.
-4. Start the PHP API with `php -S 127.0.0.1:8000 -t .`.
-5. In another terminal, run `npm run dev`. Vite proxies `/api` requests to PHP.
+```env
+VITE_EMAILJS_SERVICE_ID=
+VITE_EMAILJS_TEMPLATE_ID=
+VITE_EMAILJS_PUBLIC_KEY=
+```
 
-Google says personal Gmail may block sending after more than 500 messages in a
-day; limits can change. See [Gmail sending limits](https://support.google.com/mail/answer/22839).
+Copy `.env.example` to `.env` if needed. These values are included in the
+browser bundle; the EmailJS public key is designed for client-side use. Do not
+put SMTP passwords or private keys in `VITE_` variables. Restrict allowed
+domains and configure abuse protections in EmailJS. Restart the Vite dev
+server after changing `.env`.
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
