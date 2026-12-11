@@ -20,6 +20,10 @@ put SMTP passwords or private keys in `VITE_` variables. Restrict allowed
 domains and configure abuse protections in EmailJS. Restart the Vite dev
 server after changing `.env`.
 
+For Vercel, add all three `VITE_EMAILJS_*` variables in **Project Settings >
+Environment Variables** for Production (and Preview if you test preview
+deployments). Save them, then redeploy so Vite includes them in the build.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

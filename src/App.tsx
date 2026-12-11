@@ -232,7 +232,7 @@ function App() {
       setContactStatus({
         kind: 'error',
         message:
-          'EmailJS is not configured. Add its service ID, template ID, and public key to .env, then restart the app.',
+          'EmailJS is not configured for this deployment. Add VITE_EMAILJS_SERVICE_ID, VITE_EMAILJS_TEMPLATE_ID, and VITE_EMAILJS_PUBLIC_KEY in Vercel Project Settings > Environment Variables, then redeploy.',
       });
       return;
     }
